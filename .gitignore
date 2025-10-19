@@ -1,0 +1,12 @@
+node_modules
+
+# Environment variables
+.env
+
+# Token cache database
+.token-cache.db
+.token-cache.db-shm
+.token-cache.db-wal
+
+# Ignore apple music api key file
+*.p8
