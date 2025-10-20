@@ -51,6 +51,8 @@ const songSchema = z.object({
   }),
 });
 
+export type Song = z.infer<typeof songSchema>;
+
 const searchResponseSchema = z.object({
   results: z.object({
     songs: z.object({
@@ -65,6 +67,185 @@ const searchResponseSchema = z.object({
       rawOrder: z.array(z.string()),
     }),
   }),
+});
+
+const playlistFolderSchema = z.object({
+  id: z.string(),
+  type: z.literal("library-playlist-folders"),
+  href: z.string(),
+  attributes: z.object({
+    dateAdded: z.string(),
+    name: z.string(),
+  }),
+});
+
+const playlistFoldersResponseSchema = z.object({
+  data: z.array(playlistFolderSchema),
+  meta: z.object({
+    total: z.number(),
+  }),
+});
+
+const createFolderResponseSchema = z.object({
+  data: z.array(playlistFolderSchema),
+});
+
+// Apple Music Playlist Types
+interface PlaylistArtwork {
+  height: number | null;
+  url: string;
+  width: number | null;
+}
+
+interface PlaylistDescription {
+  standard: string;
+}
+
+interface PlaylistPlayParams {
+  id: string;
+  isLibrary: boolean;
+  kind: string;
+  globalId?: string;
+  versionHash?: string;
+}
+
+interface PlaylistAttributes {
+  artwork?: PlaylistArtwork;
+  canEdit: boolean;
+  dateAdded?: string;
+  description?: PlaylistDescription;
+  hasCatalog: boolean;
+  isPublic: boolean;
+  lastModifiedDate: string;
+  name?: string;
+  playParams: PlaylistPlayParams;
+}
+
+interface Playlist {
+  id: string;
+  type: string;
+  href: string;
+  attributes: PlaylistAttributes;
+  relationships?: {
+    parent?: {
+      data?: Array<{
+        id: string;
+        type: string;
+        attributes?: {
+          name?: string;
+        };
+      }>;
+    };
+  };
+}
+
+interface PlaylistsResponse {
+  next?: string;
+  data: Playlist[];
+  meta: {
+    total: number;
+  };
+}
+
+const trackArtworkSchema = z.object({
+  height: z.number(),
+  url: z.string(),
+  width: z.number(),
+});
+
+const trackPlayParamsSchema = z.object({
+  catalogId: z.string(),
+  id: z.string(),
+  isLibrary: z.boolean(),
+  kind: z.string(),
+  reporting: z.boolean(),
+  reportingId: z.string(),
+});
+
+const trackAttributesSchema = z.object({
+  albumName: z.string(),
+  artistName: z.string(),
+  artwork: trackArtworkSchema,
+  discNumber: z.number(),
+  durationInMillis: z.number(),
+  genreNames: z.array(z.string()),
+  hasLyrics: z.boolean(),
+  name: z.string(),
+  playParams: trackPlayParamsSchema,
+  releaseDate: z.string(),
+  trackNumber: z.number(),
+});
+
+const trackSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  href: z.string(),
+  attributes: trackAttributesSchema,
+});
+
+const tracksResponseSchema = z.object({
+  data: z.array(trackSchema),
+  meta: z.object({
+    total: z.number(),
+  }),
+});
+
+const playlistSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  href: z.string(),
+  attributes: z.object({
+    artwork: z
+      .object({
+        height: z.number().nullable(),
+        url: z.string(),
+        width: z.number().nullable(),
+      })
+      .optional(),
+    canEdit: z.boolean(),
+    dateAdded: z.string().optional(),
+    description: z
+      .object({
+        standard: z.string(),
+      })
+      .optional(),
+    hasCatalog: z.boolean(),
+    isPublic: z.boolean(),
+    lastModifiedDate: z.string(),
+    name: z.string().optional(),
+    playParams: z.object({
+      id: z.string(),
+      isLibrary: z.boolean(),
+      kind: z.string(),
+      globalId: z.string().optional(),
+      versionHash: z.string().optional(),
+    }),
+  }),
+  relationships: z
+    .object({
+      parent: z
+        .object({
+          data: z
+            .array(
+              z.object({
+                id: z.string(),
+                type: z.string(),
+                attributes: z
+                  .object({
+                    name: z.string().optional(),
+                  })
+                  .optional(),
+              }),
+            )
+            .optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+});
+
+const createPlaylistResponseSchema = z.object({
+  data: z.array(playlistSchema),
 });
 
 export async function searchSongs(query: string, storefront = "us") {
@@ -104,10 +285,11 @@ async function getOrCreatePlaygroundFolder(userToken: string): Promise<string> {
 
   if (foldersRes.ok) {
     const foldersDataRaw = await foldersRes.json();
-    const foldersData: any = foldersDataRaw;
+
+    const foldersData = playlistFoldersResponseSchema.parse(foldersDataRaw);
     // Look for existing "playground" folder
-    const playgroundFolder = foldersData.data?.find(
-      (folder: any) => folder.attributes?.name?.toLowerCase() === "playground",
+    const playgroundFolder = foldersData.data.find(
+      (folder) => folder.attributes.name.toLowerCase() === "playground",
     );
 
     if (playgroundFolder) {
@@ -136,8 +318,16 @@ async function getOrCreatePlaygroundFolder(userToken: string): Promise<string> {
   }
 
   const folderDataRaw = await createFolderRes.json();
-  const folderData: any = folderDataRaw;
-  return folderData.data[0].id;
+  const folderData = createFolderResponseSchema.parse(folderDataRaw);
+
+  const firstFolder = folderData.data[0];
+  if (!firstFolder) {
+    throw new Error(
+      "Failed to create playground folder: No folder data returned",
+    );
+  }
+
+  return firstFolder.id;
 }
 
 /**
@@ -169,7 +359,7 @@ export async function getUserPlaylistSongs(
     return [];
   }
 
-  const playlistsData: any = await playlistsRes.json();
+  const playlistsData = (await playlistsRes.json()) as PlaylistsResponse;
   const playlists = playlistsData.data || [];
 
   const songs: Array<{ name: string; artist: string }> = [];
@@ -190,15 +380,17 @@ export async function getUserPlaylistSongs(
     const tracksUrl = `https://api.music.apple.com/v1/me/library/playlists/${playlist.id}/tracks?limit=${APPLE_MUSIC_TRACKS_PER_PLAYLIST_LIMIT}`;
 
     try {
-      const tracksRes = await fetch(tracksUrl, {
+      const tracksResponse = await fetch(tracksUrl, {
         headers: {
           Authorization: `Bearer ${devToken}`,
           "Music-User-Token": userToken,
         },
       });
 
-      if (tracksRes.ok) {
-        const tracksData: any = await tracksRes.json();
+      if (tracksResponse.ok) {
+        const tracksDataRaw = await tracksResponse.json();
+        const tracksData = tracksResponseSchema.parse(tracksDataRaw);
+
         const tracks = tracksData.data || [];
 
         for (const track of tracks) {
@@ -283,6 +475,7 @@ export async function createPlaylist(
     );
   }
 
-  const data = await res.json();
+  const dataRaw = await res.json();
+  const data = createPlaylistResponseSchema.parse(dataRaw);
   return data;
 }

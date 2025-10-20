@@ -24,7 +24,6 @@ export const MusicSearchState = Annotation.Root({
     | {
         id: string;
         name: string;
-        url?: string;
       }
     | undefined
   >(),

@@ -1,8 +1,7 @@
 import { createMusicSearchGraph } from "./langgraph";
 import * as p from "@clack/prompts";
 
-console.log("");
-p.intro("🎵 Music Search Agent");
+p.intro("🎵 Music playlist generator");
 
 // Prompt user for query
 const userQuery = await p.text({
@@ -17,8 +16,6 @@ if (p.isCancel(userQuery)) {
   p.cancel("Operation cancelled");
   process.exit(0);
 }
-
-console.log("");
 
 // Create the music search graph
 const graph = createMusicSearchGraph();

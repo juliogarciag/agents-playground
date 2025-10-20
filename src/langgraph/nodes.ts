@@ -3,6 +3,7 @@ import {
   searchSongs,
   createPlaylist,
   getUserPlaylistSongs,
+  type Song,
 } from "../apple/music";
 import type { MusicSearchStateType } from "./state";
 import { getUserToken } from "../auth-server";
@@ -333,7 +334,7 @@ export async function searchMusic(
 
     spinner.start("Searching Apple Music");
 
-    const allSongs: any[] = [];
+    const allSongs: Song[] = [];
     const seenIds = new Set<string>();
     let searchErrors = 0;
 
@@ -453,18 +454,16 @@ Return ONLY valid JSON, nothing else.`;
     const trackIds = state.songs.map((song) => song.id);
 
     // Create the playlist using the already-authenticated token
-    const playlistDataRaw = await createPlaylist(
+    const playlistData = await createPlaylist(
       name,
       description,
       trackIds,
       state.userToken,
     );
-    const playlistData: any = playlistDataRaw;
 
     const playlistInfo = {
-      id: playlistData.data[0].id,
+      id: playlistData.data[0]!.id,
       name: name,
-      url: playlistData.data[0].attributes?.url,
     };
 
     if (spinner) {
@@ -521,9 +520,6 @@ export async function formatResults(
       output += `\n📝 Playlist Created:\n`;
       output += `   Name: ${state.playlistInfo.name}\n`;
       output += `   ID: ${state.playlistInfo.id}\n`;
-      if (state.playlistInfo.url) {
-        output += `   URL: ${state.playlistInfo.url}\n`;
-      }
     }
 
     return { formattedResults: output };
